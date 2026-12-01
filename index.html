@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Уроки" />
+  <meta name="theme-color" content="#090d16" />
+  <title>Расписание уроков и звонков</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    html { scroll-padding-top: env(safe-area-inset-top, 0px); background: #f1f5f9; }
+    html.dark { background: #090d16; }
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      overscroll-behavior-y: contain;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+    .live-dot {
+      animation: pulse-dot 1.8s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-900 dark:bg-[#090d16] dark:text-slate-100 transition-colors duration-200 selection:bg-emerald-500/30">
+
+  <div class="max-w-md mx-auto min-h-screen flex flex-col px-3.5 pt-3 pb-8">
+
+    <div id="installHint" class="mb-3 rounded-2xl bg-indigo-500/10 dark:bg-indigo-500/15 border border-indigo-500/20 px-3.5 py-2.5 flex items-start justify-between gap-2.5">
+      <div class="flex items-start gap-2.5 text-xs leading-relaxed text-indigo-950 dark:text-indigo-200">
+        <span class="mt-0.5 text-indigo-500 shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+          </svg>
+        </span>
+        <div>
+          <span class="font-semibold">Как виджет на экран:</span> открой меню браузера (<span class="font-semibold">⋮</span> в Chrome или <span class="font-semibold">Поделиться</span> в Safari) → <span class="font-semibold">«На экран Домой»</span>.
+        </div>
+      </div>
+      <button onclick="dismissHint()" aria-label="Скрыть подсказку" class="p-1.5 -m-1 text-indigo-500/70 hover:text-indigo-500 rounded-xl transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <header class="rounded-3xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800/90 shadow-sm p-4 mb-3">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="liveClock" class="text-3xl font-extrabold tracking-tight tabular-nums text-slate-900 dark:text-white">
+              14:00:00
+            </span>
+            <span id="simBadge" class="hidden text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+              Тест
+            </span>
+          </div>
+          <p id="liveDate" class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5 capitalize">
+            Загрузка даты...
+          </p>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button id="btnSimToggle" onclick="toggleSimulator()" title="Тест времени" class="px-2.5 py-2 rounded-2xl text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 hover:bg-amber-500/20 active:scale-95 transition flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
+            </svg>
+            <span>Тест</span>
+          </button>
+
+          <button onclick="openBellsModal()" title="Расписание звонков" class="p-2 rounded-2xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+          </button>
+
+          <button onclick="openEditModal()" title="Редактировать расписание" class="p-2 rounded-2xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+          </button>
+
+          <button onclick="toggleTheme()" title="Сменить тему" class="p-2 rounded-2xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 transition">
+            <svg id="iconSun" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+            </svg>
+            <svg id="iconMoon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="statusBanner" class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/90 flex items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+          <span id="statusText" class="font-semibold text-slate-700 dark:text-slate-200 truncate">
+            Проверяем расписание...
+          </span>
+        </div>
+        <span id="statusSub" class="font-bold tabular-nums text-emerald-600 dark:text-emerald-400 shrink-0"></span>
+      </div>
+
+      <div id="simulatorPanel" class="hidden mt-3 pt-3 border-t border-amber-500/20 bg-amber-500/5 -mx-4 -mb-4 px-4 py-3 rounded-b-3xl">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+            <span>Симулятор дня и времени</span>
+          </span>
+          <button onclick="resetSimulator()" class="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-amber-500/20 text-amber-800 dark:text-amber-200 hover:bg-amber-500/30 transition">
+            Сбросить на реальное
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">День недели</label>
+            <select id="simDaySelect" onchange="applySimulatorInputs()" class="w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500">
+              <option value="1">Понедельник</option>
+              <option value="2">Вторник</option>
+              <option value="3">Среда</option>
+              <option value="4">Четверг</option>
+              <option value="5">Пятница</option>
+              <option value="6">Суббота (выходной)</option>
+              <option value="0">Воскресенье (выходной)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Время (ЧЧ:ММ)</label>
+            <input id="simTimeInput" type="time" value="14:15" onchange="applySimulatorInputs()" oninput="applySimulatorInputs()" class="w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-semibold tabular-nums text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 mt-2 overflow-x-auto no-scrollbar pb-0.5">
+          <button onclick="setQuickSim(2, '13:30')" class="shrink-0 text-[11px] font-medium px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition">Вт 13:30 (0-й)</button>
+          <button onclick="setQuickSim(1, '14:15')" class="shrink-0 text-[11px] font-medium px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition">Пн 14:15 (1-й)</button>
+          <button onclick="setQuickSim(3, '16:15')" class="shrink-0 text-[11px] font-medium px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition">Ср 16:15 (перемена)</button>
+          <button onclick="setQuickSim(5, '18:05')" class="shrink-0 text-[11px] font-medium px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition">Пт 18:05 (6-й)</button>
+        </div>
+      </div>
+    </header>
+
+    <nav aria-label="Дни недели" class="grid grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800/90 shadow-sm mb-3">
+      <button data-day="1" onclick="selectDay(1)" class="day-tab py-2.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center relative">
+        <span>Пн</span>
+        <span class="today-dot hidden w-1.5 h-1.5 rounded-full bg-emerald-500 mt-0.5"></span>
+      </button>
+      <button data-day="2" onclick="selectDay(2)" class="day-tab py-2.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center relative">
+        <span>Вт</span>
+        <span class="today-dot hidden w-1.5 h-1.5 rounded-full bg-emerald-500 mt-0.5"></span>
+      </button>
+      <button data-day="3" onclick="selectDay(3)" class="day-tab py-2.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center relative">
+        <span>Ср</span>
+        <span class="today-dot hidden w-1.5 h-1.5 rounded-full bg-emerald-500 mt-0.5"></span>
+      </button>
+      <button data-day="4" onclick="selectDay(4)" class="day-tab py-2.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center relative">
+        <span>Чт</span>
+        <span class="today-dot hidden w-1.5 h-1.5 rounded-full bg-emerald-500 mt-0.5"></span>
+      </button>
+      <button data-day="5" onclick="selectDay(5)" class="day-tab py-2.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center relative">
+        <span>Пт</span>
+        <span class="today-dot hidden w-1.5 h-1.5 rounded-full bg-emerald-500 mt-0.5"></span>
+      </button>
+    </nav>
+
+    <div class="flex items-center justify-between px-1 mb-2.5">
+      <div class="flex items-center gap-2">
+        <h2 id="selectedDayTitle" class="text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
+          Понедельник
+        </h2>
+        <span id="selectedDayBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+          Сегодня
+        </span>
+      </div>
+      <span id="lessonCountLabel" class="text-xs font-medium text-slate-500 dark:text-slate-400">
+        7 уроков
+      </span>
+    </div>
+
+    <main id="lessonsContainer" class="space-y-2.5 flex-1">
+    </main>
+
+    <div class="mt-4">
+      <button onclick="openBellsModal()" class="w-full py-3 px-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800/90 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 active:scale-[0.99] transition flex items-center justify-between shadow-sm">
+        <span class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>Полное расписание звонков (0–7 уроки)</span>
+        </span>
+        <span class="text-slate-400">Открыть →</span>
+      </button>
+    </div>
+
+  </div>
+
+  <div id="bellsModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
+    <div class="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#111827] border-t sm:border border-slate-200 dark:border-slate-800 p-5 shadow-2xl max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900 dark:text-white">Расписание звонков</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Актуальная сетка времени (можно изменить в редактировании)</p>
+        </div>
+        <button onclick="closeBellsModal()" class="p-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="bellsListContainer" class="mt-3 space-y-2 overflow-y-auto pr-0.5">
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex gap-2">
+        <button onclick="closeBellsModal(); openEditModal('bells');" class="flex-1 py-2.5 px-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">
+          Изменить время звонков
+        </button>
+        <button onclick="closeBellsModal()" class="py-2.5 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition">
+          Закрыть
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="editModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
+    <div class="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#111827] border-t sm:border border-slate-200 dark:border-slate-800 p-5 shadow-2xl max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900 dark:text-white">Редактирование</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Изменения сохраняются автоматически в памяти телефона</p>
+        </div>
+        <button onclick="closeEditModal()" class="p-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/90 my-3">
+        <button id="editTabLessons" onclick="switchEditTab('lessons')" class="py-2 rounded-xl text-xs font-bold transition bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs">
+          Уроки по дням
+        </button>
+        <button id="editTabBells" onclick="switchEditTab('bells')" class="py-2 rounded-xl text-xs font-bold transition text-slate-600 dark:text-slate-400">
+          Время звонков
+        </button>
+      </div>
+
+      <div id="editContentArea" class="flex-1 overflow-y-auto space-y-2.5 pr-0.5">
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <button onclick="confirmResetDefaults()" class="py-2.5 px-3 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-bold hover:bg-rose-500/20 transition">
+          Сбросить всё
+        </button>
+        <div class="flex gap-2">
+          <button onclick="saveEdits()" class="py-2.5 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm transition">
+            Сохранить
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-2xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold shadow-lg transition-all">
+    Сохранено
+  </div>
+
+  <script>
+    const DEFAULT_BELLS = {
+      0: { start: '13:15', end: '13:55' },
+      1: { start: '14:00', end: '14:40' },
+      2: { start: '14:45', end: '15:25' },
+      3: { start: '15:30', end: '16:10' },
+      4: { start: '16:20', end: '17:00' },
+      5: { start: '17:05', end: '17:45' },
+      6: { start: '17:50', end: '18:30' },
+      7: { start: '18:35', end: '19:15' },
+    };
+
+    const DEFAULT_SCHEDULE = {
+      1: [
+        { num: 1, subject: 'Классный час', room: 'каб. 126' },
+        { num: 2, subject: 'Физкультура', room: 'Спортзал' },
+        { num: 3, subject: 'История Казахстана', room: 'каб. 403' },
+        { num: 4, subject: 'Казахский язык (группы)', room: 'каб. 310' },
+        { num: 5, subject: 'Русский язык', room: 'каб. 101' },
+        { num: 6, subject: 'Физика', room: 'каб. 126' },
+        { num: 7, subject: 'Химия', room: 'каб. 105' },
+      ],
+      2: [
+        { num: 0, subject: 'История (компонент)', room: 'каб. 403' },
+        { num: 1, subject: 'Алгебра', room: 'каб. 405' },
+        { num: 2, subject: 'Всемирная история', room: 'каб. 403' },
+        { num: 3, subject: 'Биология', room: 'каб. 313' },
+        { num: 4, subject: 'Английский язык', room: 'каб. 412 / 318' },
+        { num: 5, subject: 'Казахский язык', room: 'каб. 310 / 304' },
+        { num: 6, subject: 'Русская литература', room: 'каб. 101' },
+        { num: 7, subject: 'Химия', room: 'каб. 105' },
+      ],
+      3: [
+        { num: 1, subject: 'Английский язык', room: 'каб. 412' },
+        { num: 2, subject: 'Физкультура', room: 'Спортзал' },
+        { num: 3, subject: 'История Казахстана', room: 'каб. 403' },
+        { num: 4, subject: 'Биология', room: 'каб. 313' },
+        { num: 5, subject: 'Алгебра', room: 'каб. 405' },
+        { num: 6, subject: 'Алгебра', room: 'каб. 405' },
+        { num: 7, subject: 'География', room: 'каб. 126' },
+      ],
+      4: [
+        { num: 1, subject: 'Геометрия', room: 'каб. 405' },
+        { num: 2, subject: 'Русский язык', room: 'каб. 101' },
+        { num: 3, subject: 'Русская литература', room: 'каб. 101' },
+        { num: 4, subject: 'Информатика', room: 'каб. 415 / 414' },
+        { num: 5, subject: 'Английский язык', room: 'каб. 412 / 318' },
+        { num: 6, subject: 'География', room: 'каб. 126' },
+        { num: 7, subject: 'Физика', room: 'каб. 126' },
+      ],
+      5: [
+        { num: 0, subject: 'Казахский язык (все вместе)', room: 'каб. 310 / 407' },
+        { num: 1, subject: 'Алгебра', room: 'каб. 405' },
+        { num: 2, subject: 'Физкультура', room: 'Спортзал' },
+        { num: 3, subject: 'Русский язык', room: 'каб. 101' },
+        { num: 4, subject: 'Казахский язык (по группам)', room: 'каб. 310 / 304' },
+        { num: 5, subject: 'Труд', room: 'каб. 125 / 126' },
+        { num: 6, subject: 'Английский язык (комп.)', room: 'каб. 412' },
+        { num: 7, subject: 'Физика', room: 'каб. 126' },
+      ],
+    };
+
+    const DAY_NAMES = {
+      1: 'Понедельник',
+      2: 'Вторник',
+      3: 'Среда',
+      4: 'Четверг',
+      5: 'Пятница',
+      6: 'Суббота',
+      0: 'Воскресенье',
+    };
+
+    const STORAGE_KEYS = {
+      SCHEDULE: 'school_widget_schedule_v1',
+      BELLS: 'school_widget_bells_v1',
+      THEME: 'school_widget_theme_v1',
+      HINT_HIDDEN: 'school_widget_hint_hidden_v1',
+    };
+
+    let bells = loadFromStorage(STORAGE_KEYS.BELLS, DEFAULT_BELLS);
+    let schedule = loadFromStorage(STORAGE_KEYS.SCHEDULE, DEFAULT_SCHEDULE);
+    let selectedDay = getInitialActiveDay(new Date().getDay());
+
+    let simState = {
+      enabled: false,
+      dayOfWeek: new Date().getDay(),
+      hours: 14,
+      minutes: 15,
+    };
+
+    let editState = {
+      tab: 'lessons',
+      day: 1,
+      draftSchedule: null,
+      draftBells: null,
+      resetConfirmPending: false,
+    };
+
+    function loadFromStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return JSON.parse(JSON.stringify(fallback));
+        return JSON.parse(raw);
+      } catch (e) {
+        return JSON.parse(JSON.stringify(fallback));
+      }
+    }
+
+    function saveToStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        console.warn('Ошибка сохранения в localStorage:', e);
+      }
+    }
+
+    function getInitialActiveDay(jsDay) {
+      if (jsDay >= 1 && jsDay <= 5) return jsDay;
+      return 1;
+    }
+
+    function parseTimeToSeconds(timeStr) {
+      const [h, m] = timeStr.split(':').map(Number);
+      return (h || 0) * 3600 + (m || 0) * 60;
+    }
+
+    function pad2(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function formatMinutesRu(totalMinutes) {
+      const mins = Math.max(1, Math.ceil(totalMinutes));
+      if (mins < 60) return `${mins} мин`;
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return m === 0 ? `${h} ч` : `${h} ч ${m} мин`;
+    }
+
+    function getLessonWord(count) {
+      const mod10 = count % 10;
+      const mod100 = count % 100;
+      if (mod10 === 1 && mod100 !== 11) return `${count} урок`;
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return `${count} урока`;
+      return `${count} уроков`;
+    }
+
+    function getEffectiveNow() {
+      const real = new Date();
+      if (!simState.enabled) {
+        return {
+          dayOfWeek: real.getDay(),
+          hours: real.getHours(),
+          minutes: real.getMinutes(),
+          seconds: real.getSeconds(),
+          dateObj: real,
+          isSimulated: false,
+        };
+      }
+      return {
+        dayOfWeek: simState.dayOfWeek,
+        hours: simState.hours,
+        minutes: simState.minutes,
+        seconds: real.getSeconds(),
+        dateObj: real,
+        isSimulated: true,
+      };
+    }
+
+    function analyzeDayLessons(dayLessons, currentSeconds) {
+      const items = dayLessons
+        .map((lesson, idx) => {
+          const bell = bells[lesson.num] || { start: '00:00', end: '00:00' };
+          const startSec = parseTimeToSeconds(bell.start);
+          const endSec = parseTimeToSeconds(bell.end);
+          return {
+            ...lesson,
+            idx,
+            startStr: bell.start,
+            endStr: bell.end,
+            startSec,
+            endSec,
+            status: 'upcoming',
+            progress: 0,
+            minutesLeft: 0,
+            minutesUntil: 0,
+          };
+        })
+        .sort((a, b) => a.startSec - b.startSec);
+
+      let currentLesson = null;
+      let nextLesson = null;
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (currentSeconds >= item.startSec && currentSeconds < item.endSec) {
+          item.status = 'current';
+          const total = Math.max(1, item.endSec - item.startSec);
+          const elapsed = currentSeconds - item.startSec;
+          item.progress = Math.min(100, Math.max(0, (elapsed / total) * 100));
+          item.minutesLeft = (item.endSec - currentSeconds) / 60;
+          currentLesson = item;
+        } else if (currentSeconds >= item.endSec) {
+          item.status = 'past';
+        } else {
+          item.status = 'upcoming';
+        }
+      }
+
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].startSec > currentSeconds) {
+          items[i].status = 'next';
+          items[i].minutesUntil = (items[i].startSec - currentSeconds) / 60;
+          nextLesson = items[i];
+          break;
+        }
+      }
+
+      return { items, currentLesson, nextLesson };
+    }
+
+    function renderAll() {
+      const now = getEffectiveNow();
+      const currentSeconds = now.hours * 3600 + now.minutes * 60 + now.seconds;
+
+      document.getElementById('liveClock').textContent = `${pad2(now.hours)}:${pad2(now.minutes)}:${pad2(now.seconds)}`;
+      const simBadge = document.getElementById('simBadge');
+      if (now.isSimulated) {
+        simBadge.classList.remove('hidden');
+        document.getElementById('liveDate').textContent = `${DAY_NAMES[now.dayOfWeek]} • Режим проверки времени`;
+      } else {
+        simBadge.classList.add('hidden');
+        const dateFormatted = now.dateObj.toLocaleDateString('ru-RU', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+        });
+        document.getElementById('liveDate').textContent = dateFormatted;
+      }
+
+      const todaySchoolDay = now.dayOfWeek >= 1 && now.dayOfWeek <= 5 ? now.dayOfWeek : null;
+      document.querySelectorAll('.day-tab').forEach((btn) => {
+        const d = Number(btn.dataset.day);
+        const isSelected = d === selectedDay;
+        const isToday = d === todaySchoolDay;
+        const dot = btn.querySelector('.today-dot');
+
+        if (isToday) {
+          dot.classList.remove('hidden');
+        } else {
+          dot.classList.add('hidden');
+        }
+
+        if (isSelected) {
+          btn.className = 'day-tab py-2.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center relative bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm';
+        } else {
+          btn.className = 'day-tab py-2.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center relative text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70';
+        }
+      });
+
+      document.getElementById('selectedDayTitle').textContent = DAY_NAMES[selectedDay];
+      const dayBadge = document.getElementById('selectedDayBadge');
+      if (selectedDay === now.dayOfWeek) {
+        dayBadge.textContent = 'Сегодня';
+        dayBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+      } else if ((now.dayOfWeek === 6 || now.dayOfWeek === 0) && selectedDay === 1) {
+        dayBadge.textContent = 'Ближайший учебный день';
+        dayBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300';
+      } else {
+        dayBadge.textContent = 'Просмотр дня';
+        dayBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
+      }
+
+      const isWeekend = now.dayOfWeek === 0 || now.dayOfWeek === 6;
+      const todayAnalysis = !isWeekend
+        ? analyzeDayLessons(schedule[now.dayOfWeek] || [], currentSeconds)
+        : { items: [], currentLesson: null, nextLesson: null };
+
+      updateTopStatusBanner(isWeekend, now.dayOfWeek, todayAnalysis);
+
+      const dayLessons = schedule[selectedDay] || [];
+      document.getElementById('lessonCountLabel').textContent = getLessonWord(dayLessons.length);
+
+      const isViewingToday = selectedDay === now.dayOfWeek && !isWeekend;
+      const analyzedSelected = isViewingToday
+        ? todayAnalysis
+        : {
+            items: dayLessons
+              .map((lesson, idx) => {
+                const bell = bells[lesson.num] || { start: '00:00', end: '00:00' };
+                return {
+                  ...lesson,
+                  idx,
+                  startStr: bell.start,
+                  endStr: bell.end,
+                  startSec: parseTimeToSeconds(bell.start),
+                  status: 'preview',
+                };
+              })
+              .sort((a, b) => a.startSec - b.startSec),
+          };
+
+      renderLessonCards(analyzedSelected.items, isViewingToday);
+    }
+
+    function updateTopStatusBanner(isWeekend, dayOfWeek, analysis) {
+      const dot = document.getElementById('statusDot');
+      const text = document.getElementById('statusText');
+      const sub = document.getElementById('statusSub');
+
+      if (isWeekend) {
+        dot.className = 'w-2 h-2 rounded-full bg-indigo-500 shrink-0';
+        text.textContent = 'Выходной день • Отдыхай!';
+        sub.textContent = 'Уроки в Пн';
+        sub.className = 'font-bold tabular-nums text-indigo-600 dark:text-indigo-400 shrink-0';
+        return;
+      }
+
+      if (analysis.currentLesson) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500 live-dot shrink-0';
+        text.textContent = `Идёт ${analysis.currentLesson.num}-й урок: ${analysis.currentLesson.subject}`;
+        sub.textContent = `Осталось ${formatMinutesRu(analysis.currentLesson.minutesLeft)}`;
+        sub.className = 'font-bold tabular-nums text-emerald-600 dark:text-emerald-400 shrink-0';
+        return;
+      }
+
+      if (analysis.nextLesson) {
+        const firstLesson = analysis.items[0];
+        const isBeforeSchool = firstLesson && analysis.nextLesson.num === firstLesson.num;
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500 live-dot shrink-0';
+        text.textContent = isBeforeSchool
+          ? `До начала уроков (${analysis.nextLesson.num}-й: ${analysis.nextLesson.subject})`
+          : `Перемена • Далее ${analysis.nextLesson.num}-й: ${analysis.nextLesson.subject}`;
+        sub.textContent = `Через ${formatMinutesRu(analysis.nextLesson.minutesUntil)}`;
+        sub.className = 'font-bold tabular-nums text-amber-600 dark:text-amber-400 shrink-0';
+        return;
+      }
+
+      dot.className = 'w-2 h-2 rounded-full bg-slate-400 shrink-0';
+      text.textContent = 'На сегодня уроки закончились';
+      sub.textContent = 'Отдых';
+      sub.className = 'font-bold tabular-nums text-slate-500 dark:text-slate-400 shrink-0';
+    }
+
+    function renderLessonCards(items, isViewingToday) {
+      const container = document.getElementById('lessonsContainer');
+      if (!items.length) {
+        container.innerHTML = `
+          <div class="rounded-3xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-6 text-center text-xs text-slate-500">
+            На этот день уроков нет.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = items
+        .map((item) => {
+          const isCurrent = isViewingToday && item.status === 'current';
+          const isNext = isViewingToday && item.status === 'next';
+          const isPast = isViewingToday && item.status === 'past';
+
+          let cardClasses =
+            'rounded-2xl p-3.5 transition-all duration-200 border relative overflow-hidden ';
+          if (isCurrent) {
+            cardClasses +=
+              'bg-emerald-500/10 dark:bg-emerald-500/15 border-emerald-500/60 dark:border-emerald-400/60 shadow-md shadow-emerald-500/10';
+          } else if (isNext) {
+            cardClasses +=
+              'bg-amber-500/10 dark:bg-amber-500/12 border-amber-500/50 dark:border-amber-400/50 shadow-sm';
+          } else if (isPast) {
+            cardClasses +=
+              'bg-white/60 dark:bg-[#111827]/55 border-slate-200/60 dark:border-slate-800/60 opacity-60';
+          } else {
+            cardClasses +=
+              'bg-white dark:bg-[#111827] border-slate-200/80 dark:border-slate-800/90 shadow-xs';
+          }
+
+          let numBadgeClasses =
+            'w-8 h-8 rounded-xl flex items-center justify-center text-xs font-extrabold tabular-nums shrink-0 ';
+          if (isCurrent) {
+            numBadgeClasses += 'bg-emerald-500 text-white shadow-xs';
+          } else if (isNext) {
+            numBadgeClasses += 'bg-amber-500 text-white shadow-xs';
+          } else if (isPast) {
+            numBadgeClasses += 'bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
+          } else {
+            numBadgeClasses += 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200';
+          }
+
+          let statusPill = '';
+          if (isCurrent) {
+            statusPill = `
+              <div class="flex flex-col items-end shrink-0">
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500 text-white shadow-xs">
+                  <span class="w-1.5 h-1.5 rounded-full bg-white live-dot"></span>
+                  СЕЙЧАС
+                </span>
+                <span class="text-[11px] font-bold tabular-nums text-emerald-700 dark:text-emerald-300 mt-1">
+                  Осталось ${formatMinutesRu(item.minutesLeft)}
+                </span>
+              </div>
+            `;
+          } else if (isNext) {
+            statusPill = `
+              <div class="flex flex-col items-end shrink-0">
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500 text-white shadow-xs">
+                  СЛЕДУЮЩИЙ
+                </span>
+                <span class="text-[11px] font-bold tabular-nums text-amber-700 dark:text-amber-300 mt-1">
+                  Через ${formatMinutesRu(item.minutesUntil)}
+                </span>
+              </div>
+            `;
+          } else if (isPast) {
+            statusPill = `
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0">
+                ✓ Прошёл
+              </span>
+            `;
+          }
+
+          const progressBar = isCurrent
+            ? `
+              <div class="mt-2.5 w-full h-1.5 rounded-full bg-emerald-500/20 overflow-hidden">
+                <div class="h-full rounded-full bg-emerald-500 transition-all duration-500" style="width: ${item.progress.toFixed(1)}%"></div>
+              </div>
+            `
+            : '';
+
+          return `
+            <article class="${cardClasses}">
+              <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="${numBadgeClasses}">
+                    ${item.num}
+                  </div>
+                  <div class="min-w-0">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white leading-snug truncate">
+                      ${escapeHtml(item.subject)}
+                    </h3>
+                    <div class="flex items-center gap-2 mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      <span class="font-semibold tabular-nums ${isCurrent ? 'text-emerald-700 dark:text-emerald-300' : isNext ? 'text-amber-700 dark:text-amber-300' : ''}">
+                        ${item.startStr} – ${item.endStr}
+                      </span>
+                      ${
+                        item.room
+                          ? `<span class="text-slate-300 dark:text-slate-700">•</span>
+                             <span class="font-medium truncate">${escapeHtml(item.room)}</span>`
+                          : ''
+                      }
+                    </div>
+                  </div>
+                </div>
+                ${statusPill}
+              </div>
+              ${progressBar}
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
