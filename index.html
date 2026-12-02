@@ -768,3 +768,369 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
     }
+        function selectDay(dayNum) {
+      selectedDay = dayNum;
+      renderAll();
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const isDark = html.classList.toggle('dark');
+      saveToStorage(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.setAttribute('content', isDark ? '#090d16' : '#f1f5f9');
+    }
+
+    function initTheme() {
+      const saved = loadFromStorage(STORAGE_KEYS.THEME, 'dark');
+      const html = document.documentElement;
+      if (saved === 'light') {
+        html.classList.remove('dark');
+      } else {
+        html.classList.add('dark');
+      }
+      if (loadFromStorage(STORAGE_KEYS.HINT_HIDDEN, false)) {
+        document.getElementById('installHint').classList.add('hidden');
+      }
+    }
+
+    function dismissHint() {
+      document.getElementById('installHint').classList.add('hidden');
+      saveToStorage(STORAGE_KEYS.HINT_HIDDEN, true);
+    }
+
+    function toggleSimulator() {
+      const panel = document.getElementById('simulatorPanel');
+      const isHidden = panel.classList.contains('hidden');
+      if (isHidden) {
+        panel.classList.remove('hidden');
+        if (!simState.enabled) {
+          const now = new Date();
+          simState.enabled = true;
+          simState.dayOfWeek = now.getDay() >= 1 && now.getDay() <= 5 ? now.getDay() : 1;
+          simState.hours = 14;
+          simState.minutes = 15;
+          document.getElementById('simDaySelect').value = String(simState.dayOfWeek);
+          document.getElementById('simTimeInput').value = '14:15';
+          selectedDay = getInitialActiveDay(simState.dayOfWeek);
+        }
+      } else {
+        panel.classList.add('hidden');
+      }
+      renderAll();
+    }
+
+    function applySimulatorInputs() {
+      const dayVal = Number(document.getElementById('simDaySelect').value);
+      const timeVal = document.getElementById('simTimeInput').value || '14:00';
+      const [h, m] = timeVal.split(':').map(Number);
+
+      simState.enabled = true;
+      simState.dayOfWeek = dayVal;
+      simState.hours = isNaN(h) ? 14 : h;
+      simState.minutes = isNaN(m) ? 0 : m;
+      selectedDay = getInitialActiveDay(dayVal);
+      renderAll();
+    }
+
+    function setQuickSim(dayVal, timeStr) {
+      document.getElementById('simDaySelect').value = String(dayVal);
+      document.getElementById('simTimeInput').value = timeStr;
+      applySimulatorInputs();
+    }
+
+    function resetSimulator() {
+      simState.enabled = false;
+      document.getElementById('simulatorPanel').classList.add('hidden');
+      selectedDay = getInitialActiveDay(new Date().getDay());
+      renderAll();
+      showToast('Включено реальное время');
+    }
+
+    function openBellsModal() {
+      const modal = document.getElementById('bellsModal');
+      const list = document.getElementById('bellsListContainer');
+      const now = getEffectiveNow();
+      const currentSec = now.hours * 3600 + now.minutes * 60 + now.seconds;
+
+      const sortedNums = Object.keys(bells)
+        .map(Number)
+        .sort((a, b) => a - b);
+
+      list.innerHTML = sortedNums
+        .map((num, index) => {
+          const b = bells[num];
+          const sSec = parseTimeToSeconds(b.start);
+          const eSec = parseTimeToSeconds(b.end);
+          const isActive = currentSec >= sSec && currentSec < eSec;
+
+          let breakHtml = '';
+          if (index < sortedNums.length - 1) {
+            const nextB = bells[sortedNums[index + 1]];
+            const breakMins = Math.round((parseTimeToSeconds(nextB.start) - eSec) / 60);
+            if (breakMins > 0) {
+              breakHtml = `
+                <div class="flex items-center justify-center gap-2 py-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                  <span class="h-px flex-1 bg-slate-200 dark:bg-slate-800"></span>
+                  <span>Перемена ${breakMins} мин</span>
+                  <span class="h-px flex-1 bg-slate-200 dark:bg-slate-800"></span>
+                </div>
+              `;
+            }
+          }
+
+          return `
+            <div class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl border ${
+              isActive
+                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-900 dark:text-emerald-200'
+                : 'bg-slate-50 dark:bg-slate-900/80 border-slate-200/70 dark:border-slate-800 text-slate-800 dark:text-slate-200'
+            }">
+              <div class="flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-extrabold ${
+                  isActive ? 'bg-emerald-500 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                }">${num}</span>
+                <span class="text-xs font-bold">${num === 0 ? 'Нулевой урок' : `${num}-й урок`}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                ${isActive ? '<span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500 text-white">Идёт</span>' : ''}
+                <span class="text-xs font-extrabold tabular-nums">${b.start} – ${b.end}</span>
+              </div>
+            </div>
+            ${breakHtml}
+          `;
+        })
+        .join('');
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeBellsModal() {
+      const modal = document.getElementById('bellsModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function openEditModal(initialTab = 'lessons') {
+      editState.draftSchedule = JSON.parse(JSON.stringify(schedule));
+      editState.draftBells = JSON.parse(JSON.stringify(bells));
+      editState.day = selectedDay;
+      editState.resetConfirmPending = false;
+      switchEditTab(initialTab);
+
+      const modal = document.getElementById('editModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEditModal() {
+      const modal = document.getElementById('editModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function switchEditTab(tab) {
+      editState.tab = tab;
+      const btnLessons = document.getElementById('editTabLessons');
+      const btnBells = document.getElementById('editTabBells');
+
+      if (tab === 'lessons') {
+        btnLessons.className = 'py-2 rounded-xl text-xs font-bold transition bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs';
+        btnBells.className = 'py-2 rounded-xl text-xs font-bold transition text-slate-600 dark:text-slate-400';
+      } else {
+        btnBells.className = 'py-2 rounded-xl text-xs font-bold transition bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs';
+        btnLessons.className = 'py-2 rounded-xl text-xs font-bold transition text-slate-600 dark:text-slate-400';
+      }
+      renderEditArea();
+    }
+
+    function renderEditArea() {
+      const area = document.getElementById('editContentArea');
+
+      if (editState.tab === 'bells') {
+        const nums = Object.keys(editState.draftBells)
+          .map(Number)
+          .sort((a, b) => a - b);
+
+        area.innerHTML = nums
+          .map(
+            (num) => `
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800">
+              <span class="text-xs font-bold text-slate-700 dark:text-slate-200 w-20 shrink-0">
+                ${num}-й урок
+              </span>
+              <div class="flex items-center gap-1.5">
+                <input type="time" value="${editState.draftBells[num].start}" onchange="updateDraftBell(${num}, 'start', this.value)" class="rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-xs font-semibold tabular-nums" />
+                <span class="text-slate-400">–</span>
+                <input type="time" value="${editState.draftBells[num].end}" onchange="updateDraftBell(${num}, 'end', this.value)" class="rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-xs font-semibold tabular-nums" />
+              </div>
+            </div>
+          `
+          )
+          .join('');
+        return;
+      }
+
+      const daySelectorHtml = `
+        <div class="grid grid-cols-5 gap-1 mb-2">
+          ${[1, 2, 3, 4, 5]
+            .map(
+              (d) => `
+              <button onclick="changeEditDay(${d})" class="py-1.5 rounded-xl text-xs font-bold transition ${
+                editState.day === d
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }">
+                ${['', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт'][d]}
+              </button>
+            `
+            )
+            .join('')}
+        </div>
+      `;
+
+      const lessonsList = editState.draftSchedule[editState.day] || [];
+      const rowsHtml = lessonsList
+        .map(
+          (item, index) => `
+          <div class="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 space-y-2">
+            <div class="flex items-center gap-2">
+              <select onchange="updateDraftLesson(${index}, 'num', Number(this.value))" class="w-16 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-1.5 text-xs font-bold">
+                ${[0, 1, 2, 3, 4, 5, 6, 7]
+                  .map((n) => `<option value="${n}" ${item.num === n ? 'selected' : ''}>${n} ур.</option>`)
+                  .join('')}
+              </select>
+              <input type="text" value="${escapeHtml(item.subject)}" placeholder="Предмет" oninput="updateDraftLesson(${index}, 'subject', this.value)" class="flex-1 min-w-0 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-semibold" />
+              <button onclick="removeDraftLesson(${index})" title="Удалить урок" class="p-1.5 rounded-xl text-rose-500 hover:bg-rose-500/10 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            </div>
+            <input type="text" value="${escapeHtml(item.room)}" placeholder="Кабинет (например: каб. 405)" oninput="updateDraftLesson(${index}, 'room', this.value)" class="w-full rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300" />
+          </div>
+        `
+        )
+        .join('');
+
+      area.innerHTML = `
+        ${daySelectorHtml}
+        <div class="space-y-2">${rowsHtml}</div>
+        <button onclick="addDraftLesson()" class="w-full py-2.5 rounded-2xl border border-dashed border-indigo-500/40 text-indigo-600 dark:text-indigo-400 text-xs font-bold hover:bg-indigo-500/10 transition">
+          + Добавить урок в этот день
+        </button>
+      `;
+    }
+
+    function changeEditDay(d) {
+      editState.day = d;
+      renderEditArea();
+    }
+
+    function updateDraftBell(num, field, val) {
+      if (val && editState.draftBells[num]) {
+        editState.draftBells[num][field] = val;
+      }
+    }
+
+    function updateDraftLesson(index, field, val) {
+      const list = editState.draftSchedule[editState.day];
+      if (list && list[index]) {
+        list[index][field] = val;
+      }
+    }
+
+    function removeDraftLesson(index) {
+      editState.draftSchedule[editState.day].splice(index, 1);
+      renderEditArea();
+    }
+
+    function addDraftLesson() {
+      const list = editState.draftSchedule[editState.day];
+      const nextNum = list.length > 0 ? Math.min(7, list[list.length - 1].num + 1) : 1;
+      list.push({ num: nextNum, subject: 'Новый урок', room: 'каб. 101' });
+      renderEditArea();
+    }
+
+    function saveEdits() {
+      schedule = JSON.parse(JSON.stringify(editState.draftSchedule));
+      bells = JSON.parse(JSON.stringify(editState.draftBells));
+      saveToStorage(STORAGE_KEYS.SCHEDULE, schedule);
+      saveToStorage(STORAGE_KEYS.BELLS, bells);
+      closeEditModal();
+      renderAll();
+      showToast('Расписание сохранено');
+    }
+
+    function confirmResetDefaults() {
+      if (!editState.resetConfirmPending) {
+        editState.resetConfirmPending = true;
+        showToast('Нажми «Сбросить всё» ещё раз для подтверждения');
+        return;
+      }
+      schedule = JSON.parse(JSON.stringify(DEFAULT_SCHEDULE));
+      bells = JSON.parse(JSON.stringify(DEFAULT_BELLS));
+      saveToStorage(STORAGE_KEYS.SCHEDULE, schedule);
+      saveToStorage(STORAGE_KEYS.BELLS, bells);
+      editState.draftSchedule = JSON.parse(JSON.stringify(DEFAULT_SCHEDULE));
+      editState.draftBells = JSON.parse(JSON.stringify(DEFAULT_BELLS));
+      editState.resetConfirmPending = false;
+      renderEditArea();
+      renderAll();
+      showToast('Восстановлено исходное расписание');
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2400);
+    }
+
+    function injectWebManifest() {
+      try {
+        const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><rect x="88" y="112" width="336" height="288" rx="48" fill="#10b981" fill-opacity="0.18" stroke="#10b981" stroke-width="24"/><path d="M168 80v64M344 80v64M88 208h336" stroke="#10b981" stroke-width="24" stroke-linecap="round"/><circle cx="256" cy="304" r="36" fill="#10b981"/></svg>`;
+        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+
+        const appleIcon = document.createElement('link');
+        appleIcon.rel = 'apple-touch-icon';
+        appleIcon.href = iconUrl;
+        document.head.appendChild(appleIcon);
+
+        const manifest = {
+          name: 'Расписание уроков',
+          short_name: 'Уроки',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#090d16',
+          theme_color: '#090d16',
+          icons: [{ src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }],
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = URL.createObjectURL(manifestBlob);
+        document.head.appendChild(manifestLink);
+      } catch (e) {
+      }
+    }
+
+    document.getElementById('bellsModal').addEventListener('click', (e) => {
+      if (e.target.id === 'bellsModal') closeBellsModal();
+    });
+    document.getElementById('editModal').addEventListener('click', (e) => {
+      if (e.target.id === 'editModal') closeEditModal();
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      injectWebManifest();
+      renderAll();
+      setInterval(renderAll, 1000);
+    });
+  </script>
+</body>
+</html>
